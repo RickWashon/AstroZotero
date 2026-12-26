@@ -1,0 +1,228 @@
+name: Update English UI in AstroZotero 0.3.5
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/english-035.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Replace and verify the 0.3.5 package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "2c7f562605b791fe7e261915a09de7cae0af2194"
+          xpi=AstroZotero-0.3.5.xpi
+          gh release download v0.3.5 --pattern "$xpi" --dir /tmp/original
+          echo "f001e1d37761b95f00f3d3d43693fccd606e68b40d0f5d24600285ce67c739ac  /tmp/original/$xpi" | sha256sum -c -
+          cat >/tmp/english.patch <<'PATCH'
+          diff --git stable/README.md english/README.md
+          index aa5faad..5b991de 100644
+          --- stable/README.md
+          +++ english/README.md
+          @@ -18,13 +18,13 @@ AstroZotero extends the original `zot-nasa-ads` workflow for Zotero 7-10 with AD
+           
+           ### Publication status and journal metrics
+           
+          -Right-click a column header in Zotero's main library to enable **Status**, **Refereed**, **JCR**, **中科院**, **中科院小类**, **Top**, **北大核心**, or **IF**. All eight columns are optional.
+          +Right-click a column header in Zotero's main library to enable **Status**, **Refereed**, **JCR**, **CAS Category**, **CAS Subcategory**, **Top**, **PKU Core**, or **IF**. All eight columns are optional. CAS Category and CAS Subcategory show the broad and subject-specific Chinese Academy of Sciences rankings. PKU Core indicates inclusion in the Peking University core journal list. The interface is in English. CAS and PKU Core values retain their Chinese text.
+           
+           | Action | What happens |
+           | --- | --- |
+           | Select one or more papers → AstroZotero → **Enrich Metadata from NASA ADS** | Rechecks publication and peer-review status for each selected paper. Refreshes all available metrics once per journal in this selection, even if recently cached. |
+           | Start Zotero with automatic metrics enabled | Checks My Library for journals without cached metrics. Group libraries are optional. This scan leaves bibliographic fields unchanged. |
+          -| Select journal articles → AstroZotero → **统一刊名简称** | Standardizes the native Journal Abbr field locally. Examples include ApJ, ApJL, ApJS, MNRAS, A&A, ARA&A and RAA. Nature keeps its full name. |
+          +| Select journal articles → AstroZotero → **Standardize Journal Abbreviations** | Standardizes the native Journal Abbr field locally. Examples include ApJ, ApJL, ApJS, MNRAS, A&A, ARA&A and RAA. Nature keeps its full name. |
+           | Enable automatic journal abbreviations | Records existing journal articles in My Library on first activation. On subsequent starts, only newly added journal articles are eligible. This option is off by default. |
+           
+           ADS is the primary publication source. When a journal DOI is available and publication details are incomplete, AstroZotero can check Crossref. A confirmed match can convert a preprint into a journal article while retaining its arXiv identifier. Conflicting identifiers stop the update. A **Preprint** result means the lookup found only a preprint. **Unknown** means evidence was insufficient.
+          diff --git stable/journals.js english/journals.js
+          index baf67ed..bc76b17 100644
+          --- stable/journals.js
+          +++ english/journals.js
+          @@ -112,7 +112,7 @@ var AstroJournals = {
+               if(fallback) Zotero.ItemTreeManager.refreshColumns?.();
+             },
+             epoch:0,
+          -  abbrRun:0, abbrMessage:'已关闭',
+          +  abbrRun:0, abbrMessage:'Off',
+             async shortenItem(item) {
+               if(!item || item.itemTypeID!==Zotero.ItemTypes.getID('journalArticle') || item.deleted ||
+                  item.isEditable?.()===false || item.hasChanged?.()) return false;
+          @@ -130,13 +130,13 @@ var AstroJournals = {
+               const pref='extensions.zotnasaads.autoShortNames';
+               const start=(reset)=>{
+                 const run=++this.abbrRun;
+          -      if(!Zotero.Prefs?.get(pref,true)) { this.abbrMessage='已关闭'; return; }
+          -      this.abbrMessage='准备检查新增文献…';
+          +      if(!Zotero.Prefs?.get(pref,true)) { this.abbrMessage='Off'; return; }
+          +      this.abbrMessage='Checking for new articles…';
+                 this.abbrWork=Promise.resolve(this.abbrWork).then(async()=>{
+                   if(!reset) await Zotero.Promise.delay(2500);
+                   if(this.closed||run!==this.abbrRun) return;
+                   await this.scanShortNames(run,reset);
+          -      }).catch(()=>{ this.abbrMessage='检查失败，未完成的条目下次启动时重试'; });
+          +      }).catch(()=>{ this.abbrMessage='Check failed. Unprocessed articles will be retried at next startup.'; });
+               };
+               try { this.observers.push(Zotero.Prefs.registerObserver(pref,()=>start(true),true)); } catch (_) {}
+               start(false);
+          @@ -182,8 +182,8 @@ var AstroJournals = {
+               if(!active()) return;
+               const next=keys.join('\n')+'\n';
+               if(previous!==next) await Zotero.File.putContentsAsync(path,next);
+          -    this.abbrMessage=previous===null?'已记录现有期刊文章 '+(keys.length-1)+' 篇，未改动':
+          -      '新增 '+added+' 篇，更新 '+changed+' 篇，待重试 '+failed+' 篇';
+          +    this.abbrMessage=previous===null?'Recorded '+(keys.length-1)+' existing articles. No changes made.':
+          +      'New '+added+' · Updated '+changed+' · Pending retry '+failed;
+               if(changed) this.repaint();
+             },
+             watch() {
+          @@ -223,9 +223,9 @@ var AstroJournals = {
+               if (!m) return;
+               for (const [field,label,width] of [
+                 ['status','Status',110],['review','Refereed',90],
+          -      ['jcr','JCR',93],['cas','中科院',152],
+          -      ['small','中科院小类',175],['top','Top',100],
+          -      ['pku','北大核心',128],['impact','IF',94]
+          +      ['jcr','JCR',93],['cas','CAS Category',152],
+          +      ['small','CAS Subcategory',175],['top','Top',100],
+          +      ['pku','PKU Core',128],['impact','IF',94]
+               ]) {
+                 const def = {pluginID, dataKey:'azJournal'+field, label,hidden:true,
+                   minWidth:Math.min(width,88),showInColumnPicker:true,columnPickerSubMenu:false,
+          diff --git stable/locale/zh-CN/astrozotero-mainWindow.ftl english/locale/zh-CN/astrozotero-mainWindow.ftl
+          index 09f615f..6aed6a2 100644
+          --- stable/locale/zh-CN/astrozotero-mainWindow.ftl
+          +++ english/locale/zh-CN/astrozotero-mainWindow.ftl
+          @@ -1,2 +1,2 @@
+          -astrozotero-pane-header = AstroZotero 文献关系
+          -astrozotero-pane-sidenav = AstroZotero 文献关系
+          +astrozotero-pane-header = AstroZotero Literature
+          +astrozotero-pane-sidenav = AstroZotero Literature
+          diff --git stable/preferences.xhtml english/preferences.xhtml
+          index 4650d41..109417f 100644
+          --- stable/preferences.xhtml
+          +++ english/preferences.xhtml
+          @@ -16,17 +16,17 @@
+               </hbox>
+             </groupbox>
+             <groupbox>
+          -    <label><html:h2>刊名简称</html:h2></label>
+          -    <checkbox label="启动时仅统一个人库新增期刊文章的刊名简称" preference="extensions.zotnasaads.autoShortNames"/>
+          -    <description>首次开启时只记录已有条目。下次启动起，在本地将新增文章的刊名简称统一为 ApJ、MNRAS、RAA 等。保留 Nature 和无法识别的刊名，不修改期刊全称。</description>
+          -    <hbox><button label="查看执行结果" oncommand="document.getElementById('az-short-status').textContent = Zotero.AstroZoteroShortStatus?.() || '尚未初始化';"/></hbox>
+          +    <label><html:h2>Journal abbreviations</html:h2></label>
+          +    <checkbox label="Standardize journal abbreviations for new articles in My Library at startup" preference="extensions.zotnasaads.autoShortNames"/>
+          +    <description>When you first enable this option, AstroZotero records existing articles without editing them. On later starts it sets abbreviations such as ApJ, MNRAS and RAA for new articles. It keeps Nature in full and leaves unrecognized names unchanged. Full journal titles are preserved.</description>
+          +    <hbox><button label="Check status" oncommand="document.getElementById('az-short-status').textContent = Zotero.AstroZoteroShortStatus?.() || 'Not initialized';"/></hbox>
+               <description id="az-short-status"/>
+             </groupbox>
+             <groupbox>
+               <label><html:h2>Journal metrics · easyScholar</html:h2></label>
+               <description>On Zotero startup, scan My Library for missing journal metrics. Only journal names are sent to easyScholar. No item edits. Changing the key or enabling this option also starts a scan.</description>
+          -    <checkbox label="启动 Zotero 时自动补全缺失的期刊指标" preference="extensions.zotnasaads.autoMetrics"/>
+          -    <checkbox label="同时扫描群组文献库（可选）" preference="extensions.zotnasaads.autoMetricsGroups"/>
+          +    <checkbox label="Fetch missing journal metrics at startup" preference="extensions.zotnasaads.autoMetrics"/>
+          +    <checkbox label="Include group libraries in the metrics scan" preference="extensions.zotnasaads.autoMetricsGroups"/>
+               <html:label for="az-key">easyScholar SecretKey</html:label>
+               <html:input id="az-key" type="password" preference="extensions.zotnasaads.easyScholarKey" style="width:100%; max-width:720px;"/>
+               <hbox>
+          diff --git stable/zot-nasa-ads.js english/zot-nasa-ads.js
+          index a826f0c..9ec33f9 100644
+          --- stable/zot-nasa-ads.js
+          +++ english/zot-nasa-ads.js
+          @@ -60,7 +60,7 @@ var ZotNasaAds = {
+                   if(await AstroJournals.shortenItem(item)) changed++;
+                 } catch (_) { failed++; }
+               }
+          -    this.showToast(win,'AstroZotero', '刊名简称更新 '+changed+' 篇，跳过 '+(items.length-changed-failed)+' 篇，失败 '+failed+' 篇',failed>0);
+          +    this.showToast(win,'AstroZotero', 'Updated '+changed+' · Skipped '+(items.length-changed-failed)+' · Failed '+failed,failed>0);
+             },
+             registerMenus() {
+               if (this.menuManagerRegistered) return;
+          @@ -110,7 +110,7 @@ var ZotNasaAds = {
+                         {
+                           menuType: 'menuitem',
+                           onShowing: (_event, context) => {
+          -                  setLabel(context, '统一刊名简称');
+          +                  setLabel(context, 'Standardize Journal Abbreviations');
+                             context.setVisible(regularItems(context).some(i=>i.itemTypeID===Zotero.ItemTypes.getID('journalArticle')));
+                           },
+                           onCommand: event => this.standardizeSelected(menuWindow(event))
+          @@ -217,7 +217,7 @@ var ZotNasaAds = {
+                 itemMenu.appendChild(metadataItem);
+                 const abbrev=doc.createXULElement('menuitem');
+                 abbrev.id='astrozotero-short-names';
+          -      abbrev.setAttribute('label','AstroZotero: 统一刊名简称');
+          +      abbrev.setAttribute('label','AstroZotero: Standardize Journal Abbreviations');
+                 abbrev.addEventListener('command',()=>this.standardizeSelected(win));
+                 itemMenu.appendChild(abbrev);
+           
+          PATCH
+          git apply /tmp/english.patch
+          cat >/tmp/checks <<'CHECKS'
+          f074ebd71c175c0a0b6e2cbce3cb3478e8c8cd61c9b13ed701c047fb7ff4ad2d  ./README.md
+          80c397a97bdbab63d3052bfa7bb5daf0a9a52f7dcef495cb27bd11f9873e2598  ./astro-map.js
+          be91105efbcab2fa2a42eb55d3f9b61c3525bd6d1ab2543c6f64419600c2129b  ./bootstrap.js
+          bde1ffa2b3519f6cffc9c7bc407234cb7ac1c6e3dd9bb2741eaebf3731a4fc53  ./icons/astro-map.svg
+          e4b2ff7dc8bc79a47960667330716091d460877305acdc4215e21732619866b2  ./icons/astrozotero.svg
+          9c3beb287228f4c6385f43708e23386efa05441eb89c8141fcb15b7997729ce1  ./journals.js
+          1d7a0e8eba2f054f5093f616702444d4c0798cd4996032e9548da261509bcd96  ./locale/en-US/astrozotero-mainWindow.ftl
+          1d7a0e8eba2f054f5093f616702444d4c0798cd4996032e9548da261509bcd96  ./locale/zh-CN/astrozotero-mainWindow.ftl
+          77e25a5d8f4c1be177f279be585493bd5b53ec14b8332ce9bfd7526553d1e883  ./manifest.json
+          7c77abadccc8b22442df91e0815afb6055538725250dc351317ff24c671f64ca  ./preferences.js
+          981bcecda4eddd3c4a20de5e156e98deffa64f7859c9e1d927ced9767b9e5f8d  ./preferences.xhtml
+          ec42e6f80a9f6ee96131f8f18da34ec2c42c4ade93b85985445c01916431d352  ./prefs.js
+          de9360099601e1ef6fe071981e59829c77b437e546ebdc4bfb0019fe291255b4  ./zot-nasa-ads.js
+          5d67e9e6e8583aa98707bbb27e2980092baa2ca3f965d982c5cd270802970dd1  ./zoteroPane.css
+          CHECKS
+          cat >/tmp/notes <<'NOTES'
+          ## AstroZotero 0.3.5
+          
+          [Install AstroZotero-0.3.5.xpi](https://github.com/RickWashon/AstroZotero/releases/download/v0.3.5/AstroZotero-0.3.5.xpi) · Zotero 7–10
+          
+          - The interface now uses English throughout. CAS and PKU Core values retain their Chinese text. If you already have 0.3.5, reinstall the updated XPI manually to get these changes.
+          - Enable eight optional columns for publication status, peer review, JCR, CAS categories, Top, PKU Core and impact factor.
+          - Select one or more papers and run **Enrich Metadata** to recheck publication status through ADS, verify incomplete DOI metadata with Crossref, and refresh journal metrics once per journal in the selection.
+          - Add an [easyScholar SecretKey](https://www.easyscholar.cc/console/user/open) to fetch missing journal metrics at startup. Metrics are cached locally and labeled by edition year.
+          - Use **Standardize Journal Abbreviations** to standardize selected articles locally. The optional startup setting records a baseline and handles only new articles on later starts.
+          - Astro Map retains up to five graphs per window and reduces memory use during library matching.
+          
+          Existing installations can update through Zotero's plugin manager. For manual installation, choose the XPI asset below.
+          NOTES
+          sha256sum -c /tmp/checks
+          for f in *.js; do node --check "$f"; done
+          zip -qr "/tmp/$xpi" manifest.json bootstrap.js zot-nasa-ads.js astro-map.js journals.js preferences.js preferences.xhtml prefs.js zoteroPane.css COPYING README.md icons locale
+          unzip -q "/tmp/$xpi" -d /tmp/verify
+          (cd /tmp/verify && sha256sum -c /tmp/checks)
+          python3 - <<'PY'
+          import json, xml.etree.ElementTree as ET
+          ET.parse('preferences.xhtml')
+          m=json.load(open('manifest.json'))
+          u=json.load(open('updates.json'))['addons'][m['applications']['zotero']['id']]['updates'][0]
+          assert m['version']==u['version']=='0.3.5'
+          assert u['update_link'].endswith('/v0.3.5/AstroZotero-0.3.5.xpi')
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm .github/workflows/english-035.yml
+          git add README.md journals.js locale/zh-CN/astrozotero-mainWindow.ftl preferences.xhtml zot-nasa-ads.js
+          git commit -m "Use English throughout AstroZotero 0.3.5 and preserve Chinese CAS and PKU values"
+          git push origin HEAD:main
+          if ! gh release upload v0.3.5 "/tmp/$xpi" --clobber; then
+            gh release upload v0.3.5 "/tmp/original/$xpi" --clobber
+            exit 1
+          fi
+          gh release download v0.3.5 --pattern "$xpi" --dir /tmp/recheck
+          cmp "/tmp/recheck/$xpi" "/tmp/$xpi"
+          sha256sum "/tmp/recheck/$xpi"
+          gh release edit v0.3.5 --notes-file /tmp/notes
+          gh release view v0.3.5 --json url,assets,isDraft,isPrerelease,body
