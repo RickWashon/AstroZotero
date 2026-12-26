@@ -112,7 +112,7 @@ var AstroJournals = {
     if(fallback) Zotero.ItemTreeManager.refreshColumns?.();
   },
   epoch:0,
-  abbrRun:0, abbrMessage:'已关闭',
+  abbrRun:0, abbrMessage:'Off',
   async shortenItem(item) {
     if(!item || item.itemTypeID!==Zotero.ItemTypes.getID('journalArticle') || item.deleted ||
        item.isEditable?.()===false || item.hasChanged?.()) return false;
@@ -130,13 +130,13 @@ var AstroJournals = {
     const pref='extensions.zotnasaads.autoShortNames';
     const start=(reset)=>{
       const run=++this.abbrRun;
-      if(!Zotero.Prefs?.get(pref,true)) { this.abbrMessage='已关闭'; return; }
-      this.abbrMessage='准备检查新增文献…';
+      if(!Zotero.Prefs?.get(pref,true)) { this.abbrMessage='Off'; return; }
+      this.abbrMessage='Checking for new articles…';
       this.abbrWork=Promise.resolve(this.abbrWork).then(async()=>{
         if(!reset) await Zotero.Promise.delay(2500);
         if(this.closed||run!==this.abbrRun) return;
         await this.scanShortNames(run,reset);
-      }).catch(()=>{ this.abbrMessage='检查失败，未完成的条目下次启动时重试'; });
+      }).catch(()=>{ this.abbrMessage='Check failed. Unprocessed articles will be retried at next startup.'; });
     };
     try { this.observers.push(Zotero.Prefs.registerObserver(pref,()=>start(true),true)); } catch (_) {}
     start(false);
@@ -182,8 +182,8 @@ var AstroJournals = {
     if(!active()) return;
     const next=keys.join('\n')+'\n';
     if(previous!==next) await Zotero.File.putContentsAsync(path,next);
-    this.abbrMessage=previous===null?'已记录现有期刊文章 '+(keys.length-1)+' 篇，未改动':
-      '新增 '+added+' 篇，更新 '+changed+' 篇，待重试 '+failed+' 篇';
+    this.abbrMessage=previous===null?'Recorded '+(keys.length-1)+' existing articles. No changes made.':
+      'New '+added+' · Updated '+changed+' · Pending retry '+failed;
     if(changed) this.repaint();
   },
   watch() {
@@ -223,9 +223,9 @@ var AstroJournals = {
     if (!m) return;
     for (const [field,label,width] of [
       ['status','Status',110],['review','Refereed',90],
-      ['jcr','JCR',93],['cas','中科院',152],
-      ['small','中科院小类',175],['top','Top',100],
-      ['pku','北大核心',128],['impact','IF',94]
+      ['jcr','JCR',93],['cas','CAS Category',152],
+      ['small','CAS Subcategory',175],['top','Top',100],
+      ['pku','PKU Core',128],['impact','IF',94]
     ]) {
       const def = {pluginID, dataKey:'azJournal'+field, label,hidden:true,
         minWidth:Math.min(width,88),showInColumnPicker:true,columnPickerSubMenu:false,

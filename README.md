@@ -18,13 +18,13 @@ AstroZotero extends the original `zot-nasa-ads` workflow for Zotero 7-10 with AD
 
 ### Publication status and journal metrics
 
-Right-click a column header in Zotero's main library to enable **Status**, **Refereed**, **JCR**, **中科院**, **中科院小类**, **Top**, **北大核心**, or **IF**. All eight columns are optional.
+Right-click a column header in Zotero's main library to enable **Status**, **Refereed**, **JCR**, **CAS Category**, **CAS Subcategory**, **Top**, **PKU Core**, or **IF**. All eight columns are optional. CAS Category and CAS Subcategory show the broad and subject-specific Chinese Academy of Sciences rankings. PKU Core indicates inclusion in the Peking University core journal list. The interface is in English. CAS and PKU Core values retain their Chinese text.
 
 | Action | What happens |
 | --- | --- |
 | Select one or more papers → AstroZotero → **Enrich Metadata from NASA ADS** | Rechecks publication and peer-review status for each selected paper. Refreshes all available metrics once per journal in this selection, even if recently cached. |
 | Start Zotero with automatic metrics enabled | Checks My Library for journals without cached metrics. Group libraries are optional. This scan leaves bibliographic fields unchanged. |
-| Select journal articles → AstroZotero → **统一刊名简称** | Standardizes the native Journal Abbr field locally. Examples include ApJ, ApJL, ApJS, MNRAS, A&A, ARA&A and RAA. Nature keeps its full name. |
+| Select journal articles → AstroZotero → **Standardize Journal Abbreviations** | Standardizes the native Journal Abbr field locally. Examples include ApJ, ApJL, ApJS, MNRAS, A&A, ARA&A and RAA. Nature keeps its full name. |
 | Enable automatic journal abbreviations | Records existing journal articles in My Library on first activation. On subsequent starts, only newly added journal articles are eligible. This option is off by default. |
 
 ADS is the primary publication source. When a journal DOI is available and publication details are incomplete, AstroZotero can check Crossref. A confirmed match can convert a preprint into a journal article while retaining its arXiv identifier. Conflicting identifiers stop the update. A **Preprint** result means the lookup found only a preprint. **Unknown** means evidence was insufficient.

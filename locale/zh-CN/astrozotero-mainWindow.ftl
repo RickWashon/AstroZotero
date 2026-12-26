@@ -1,2 +1,2 @@
-astrozotero-pane-header = AstroZotero 文献关系
-astrozotero-pane-sidenav = AstroZotero 文献关系
+astrozotero-pane-header = AstroZotero Literature
+astrozotero-pane-sidenav = AstroZotero Literature

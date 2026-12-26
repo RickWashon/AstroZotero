@@ -16,17 +16,17 @@
     </hbox>
   </groupbox>
   <groupbox>
-    <label><html:h2>刊名简称</html:h2></label>
-    <checkbox label="启动时仅统一个人库新增期刊文章的刊名简称" preference="extensions.zotnasaads.autoShortNames"/>
-    <description>首次开启时只记录已有条目。下次启动起，在本地将新增文章的刊名简称统一为 ApJ、MNRAS、RAA 等。保留 Nature 和无法识别的刊名，不修改期刊全称。</description>
-    <hbox><button label="查看执行结果" oncommand="document.getElementById('az-short-status').textContent = Zotero.AstroZoteroShortStatus?.() || '尚未初始化';"/></hbox>
+    <label><html:h2>Journal abbreviations</html:h2></label>
+    <checkbox label="Standardize journal abbreviations for new articles in My Library at startup" preference="extensions.zotnasaads.autoShortNames"/>
+    <description>When you first enable this option, AstroZotero records existing articles without editing them. On later starts it sets abbreviations such as ApJ, MNRAS and RAA for new articles. It keeps Nature in full and leaves unrecognized names unchanged. Full journal titles are preserved.</description>
+    <hbox><button label="Check status" oncommand="document.getElementById('az-short-status').textContent = Zotero.AstroZoteroShortStatus?.() || 'Not initialized';"/></hbox>
     <description id="az-short-status"/>
   </groupbox>
   <groupbox>
     <label><html:h2>Journal metrics · easyScholar</html:h2></label>
     <description>On Zotero startup, scan My Library for missing journal metrics. Only journal names are sent to easyScholar. No item edits. Changing the key or enabling this option also starts a scan.</description>
-    <checkbox label="启动 Zotero 时自动补全缺失的期刊指标" preference="extensions.zotnasaads.autoMetrics"/>
-    <checkbox label="同时扫描群组文献库（可选）" preference="extensions.zotnasaads.autoMetricsGroups"/>
+    <checkbox label="Fetch missing journal metrics at startup" preference="extensions.zotnasaads.autoMetrics"/>
+    <checkbox label="Include group libraries in the metrics scan" preference="extensions.zotnasaads.autoMetricsGroups"/>
     <html:label for="az-key">easyScholar SecretKey</html:label>
     <html:input id="az-key" type="password" preference="extensions.zotnasaads.easyScholarKey" style="width:100%; max-width:720px;"/>
     <hbox>

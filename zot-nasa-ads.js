@@ -60,7 +60,7 @@ var ZotNasaAds = {
         if(await AstroJournals.shortenItem(item)) changed++;
       } catch (_) { failed++; }
     }
-    this.showToast(win,'AstroZotero', '刊名简称更新 '+changed+' 篇，跳过 '+(items.length-changed-failed)+' 篇，失败 '+failed+' 篇',failed>0);
+    this.showToast(win,'AstroZotero', 'Updated '+changed+' · Skipped '+(items.length-changed-failed)+' · Failed '+failed,failed>0);
   },
   registerMenus() {
     if (this.menuManagerRegistered) return;
@@ -110,7 +110,7 @@ var ZotNasaAds = {
               {
                 menuType: 'menuitem',
                 onShowing: (_event, context) => {
-                  setLabel(context, '统一刊名简称');
+                  setLabel(context, 'Standardize Journal Abbreviations');
                   context.setVisible(regularItems(context).some(i=>i.itemTypeID===Zotero.ItemTypes.getID('journalArticle')));
                 },
                 onCommand: event => this.standardizeSelected(menuWindow(event))
@@ -217,7 +217,7 @@ var ZotNasaAds = {
       itemMenu.appendChild(metadataItem);
       const abbrev=doc.createXULElement('menuitem');
       abbrev.id='astrozotero-short-names';
-      abbrev.setAttribute('label','AstroZotero: 统一刊名简称');
+      abbrev.setAttribute('label','AstroZotero: Standardize Journal Abbreviations');
       abbrev.addEventListener('command',()=>this.standardizeSelected(win));
       itemMenu.appendChild(abbrev);
 
