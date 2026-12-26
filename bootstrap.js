@@ -1,3 +1,4 @@
+var AstroJournals;
 var ZotNasaAds;
 var AstroZoteroMap;
 var chromeHandle;
@@ -34,6 +35,8 @@ async function startup({ id, version, rootURI }) {
   // pattern is proven stable in the same Zotero UI.
   await Zotero.uiReadyPromise;
   ZotNasaAds.registerMenus();
+  Services.scriptloader.loadSubScript(rootURI + "journals.js");
+  try { await AstroJournals.init(id); } catch (e) { log("Journal init: " + e.message); }
   for (const win of Zotero.getMainWindows()) {
     try { win.MozXULElement?.insertFTLIfNeeded?.("astrozotero-mainWindow.ftl"); } catch (_) {}
     ZotNasaAds.addToWindow(win);
@@ -59,6 +62,7 @@ function onMainWindowUnload({ window }) {
 }
 
 function shutdown() {
+  AstroJournals?.close();
   if (AstroZoteroMap) { AstroZoteroMap.unregisterItemPane(); AstroZoteroMap.removeFromAllWindows(); }
   if (ZotNasaAds) {
     // Clean up a legacy 0.6.0-test1/2/3 pane if an update happens without a

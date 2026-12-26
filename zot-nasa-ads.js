@@ -11,6 +11,7 @@ var ZotNasaAds = {
   ADS_TIMEOUT_MS: 12000,
   menuIDs: [
     "zot-nasa-ads-separator",
+    "astrozotero-short-names",
     "zot-nasa-ads-enrich-metadata",
     "zot-nasa-ads-download-pdf",
     "zot-nasa-ads-download-published-pdf",
@@ -51,6 +52,16 @@ var ZotNasaAds = {
     for (const win of windows) this.removeFromWindow(win);
   },
 
+  async standardizeSelected(win) {
+    const items=this.getSelectedRegularItems(win);
+    let changed=0,failed=0;
+    for(const item of items) {
+      try {
+        if(await AstroJournals.shortenItem(item)) changed++;
+      } catch (_) { failed++; }
+    }
+    this.showToast(win,'AstroZotero', '刊名简称更新 '+changed+' 篇，跳过 '+(items.length-changed-failed)+' 篇，失败 '+failed+' 篇',failed>0);
+  },
   registerMenus() {
     if (this.menuManagerRegistered) return;
     if (!Zotero.MenuManager?.registerMenu) return;
@@ -95,6 +106,14 @@ var ZotNasaAds = {
                     this.showToast(win, 'NASA ADS', 'Metadata error: ' + (error?.message || error), true)
                   );
                 }
+              },
+              {
+                menuType: 'menuitem',
+                onShowing: (_event, context) => {
+                  setLabel(context, '统一刊名简称');
+                  context.setVisible(regularItems(context).some(i=>i.itemTypeID===Zotero.ItemTypes.getID('journalArticle')));
+                },
+                onCommand: event => this.standardizeSelected(menuWindow(event))
               },
               {
                 menuType: 'menuitem',
@@ -196,6 +215,11 @@ var ZotNasaAds = {
         this.updateSelectedMetadata(win).catch(error => this.showToast(win, 'NASA ADS', 'Metadata error: ' + (error?.message || error), true));
       });
       itemMenu.appendChild(metadataItem);
+      const abbrev=doc.createXULElement('menuitem');
+      abbrev.id='astrozotero-short-names';
+      abbrev.setAttribute('label','AstroZotero: 统一刊名简称');
+      abbrev.addEventListener('command',()=>this.standardizeSelected(win));
+      itemMenu.appendChild(abbrev);
 
       const pdfItem = doc.createXULElement('menuitem');
       pdfItem.id = 'zot-nasa-ads-download-pdf';
@@ -217,6 +241,7 @@ var ZotNasaAds = {
         try {
           const items = this.getSelectedRegularItems(win);
           metadataItem.hidden = items.length === 0;
+          abbrev.hidden = !items.some(i=>i.itemTypeID===Zotero.ItemTypes.getID('journalArticle'));
           pdfItem.hidden = items.length === 0;
           publishedPdfItem.hidden = items.length !== 1;
         } catch (error) {
@@ -328,13 +353,16 @@ var ZotNasaAds = {
   extractArxivID(item) {
     const candidates = [];
     const archiveID = item.getField("archiveID") || "";
-    if (archiveID) candidates.push(archiveID);
+    if (archiveID) candidates.push('arXiv:'+archiveID,archiveID);
+    const arxivDOI=(item.getField('DOI')||'').match(/10\.48550\/arxiv\.(.+)/i);
+    if(arxivDOI) candidates.push('arXiv:'+arxivDOI[1]);
     const url = item.getField("url") || "";
     if (url) candidates.push(url);
     const extra = item.getField("extra") || "";
     if (extra) candidates.push(extra);
 
     const patterns = [
+      /tex\.eprint:\s*([a-z\-]+\/[0-9]{7}(?:v\d+)?)/i,
       /arXiv:\s*([0-9]{4}\.[0-9]{4,5}(?:v\d+)?)/i,
       /arxiv\.org\/(?:abs|pdf)\/([0-9]{4}\.[0-9]{4,5}(?:v\d+)?)/i,
       /tex\.eprint:\s*([0-9]{4}\.[0-9]{4,5}(?:v\d+)?)/i,
@@ -457,58 +485,156 @@ var ZotNasaAds = {
     if (overwrite || !item.getField(field)) item.setField(field, value);
   },
 
-  async updateOneMetadata(item, apiKey, onStatus = null) {
-    const fields = [
-      "title", "author", "doi", "bibcode", "abstract", "bibstem", "volume",
-      "issue", "page", "pub", "issn", "pubdate", "property", "identifier",
-      "arxiv_class", "doctype"
-    ];
-    const adsData = await this.findAdsRecord(item, apiKey, fields, onStatus);
-    if (!adsData) throw new Error("No ADS record found");
-
-    const overwriteCore = Boolean(this.getPref("overwriteCoreMetadata"));
-    const wasPreprint = item.itemTypeID === Zotero.ItemTypes.getID("preprint");
-    const publishedArticle = adsData.doctype === "article";
-    if (wasPreprint && publishedArticle) item.setType(Zotero.ItemTypes.getID("journalArticle"));
-
-    onStatus?.("Applying ADS metadata...");
-
-    if (overwriteCore) {
-      if (adsData.title?.[0]) item.setField("title", adsData.title[0]);
-      if (adsData.author?.length) {
-        item.setCreators(adsData.author.map(name => {
-          const comma = name.indexOf(",");
-          if (comma < 0) return { lastName: name, firstName: "", creatorType: "author" };
-          return {
-            lastName: name.slice(0, comma).trim(),
-            firstName: name.slice(comma + 1).trim(),
-            creatorType: "author"
-          };
-        }));
+  async publicationRecord(item,apiKey,onStatus) {
+    const fields=['title','author','doi','bibcode','abstract','bibstem','volume','issue','page',
+      'eid','pub','issn','pubdate','property','identifier','arxiv_class','doctype','year'];
+    const bare=s=>String(s||'').trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i,'');
+    const doi=bare(item.getField('DOI')), bib=this.extractBibcode(item);
+    const originalArxiv=this.extractArxivID(item)||'';
+    const arxiv=originalArxiv.replace(/v\d+$/i,'');
+    const norm=s=>String(s||'').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+    const title=item.getField('title'), first=item.getCreators?.()?.[0]?.lastName;
+    const usable=d=>/^10\.\d{4,9}\//i.test(d) && !/^10\.48550\/arxiv\./i.test(d);
+    const journal=d=>['article','review'].includes(d?.doctype) && !!d.pub &&
+      !/arxiv|e-prints|preprint/i.test(d.pub) &&
+      !!(d.volume||d.eid||d.page?.length||d.issn?.length||d.doi?.some(usable));
+    const sameTitle=d=>!!title && norm(title)===norm(d.title?.[0]) && !!first &&
+      norm(first)===norm(d.author?.[0]?.split(',')[0]);
+    const quotes=v=>'"'+this.escapeQueryValue(v)+'"';
+    const queryADS=async query=>{
+      const run=(this.enrichQueue||Promise.resolve()).then(async()=>{
+        const ms=(this.nextEnrich||0)-Date.now();
+        if(ms>0) await Zotero.Promise.delay(ms);
+        this.nextEnrich=Date.now()+550;
+        return (await this.adsSearchMany(apiKey,query,fields,10)).docs;
+      });
+      this.enrichQueue=run.catch(()=>{});
+      return run;
+    };
+    const ids=[];
+    if(bib) ids.push('bibcode:'+quotes(bib));
+    if(doi) ids.push('doi:'+quotes(doi));
+    if(arxiv) ids.push('identifier:'+quotes('arXiv:'+arxiv));
+    let docs=[];
+    if(ids.length) {
+      onStatus?.('Checking ADS identifiers…');
+      docs=await queryADS(ids.join(' OR '));
+    }
+    if(!docs.length && title && first) {
+      onStatus?.('Checking title and first author…');
+      const candidates=await queryADS('title:'+quotes(title)+' author:'+quotes(first));
+      docs=candidates.filter(sameTitle);
+      if(docs.length>1) throw Error('Ambiguous title match — check DOI');
+    }
+    const papers=docs.filter(journal);
+    if(papers.length>1) throw Error('Conflicting ADS matches — check identifiers');
+    const record=papers[0]||docs[0];
+    const a=record ? {...record} : {};
+    const foundArxiv=this.arxivFromAdsData(a);
+    if(arxiv&&foundArxiv&&foundArxiv.replace(/v\d+$/i,'').toLowerCase()!==arxiv.toLowerCase())
+      throw Error('arXiv conflict — unchanged');
+    const publishedDOIs=(a.doi||[]).map(bare).filter(usable);
+    if(usable(doi)&&publishedDOIs.length&&!publishedDOIs.some(x=>x.toLowerCase()===doi.toLowerCase()))
+      throw Error('DOI conflict — unchanged');
+    let paperDOI=publishedDOIs.find(d=>d.toLowerCase()===doi.toLowerCase())||publishedDOIs[0]||(usable(doi)?doi:'');
+    let published=journal(a), online=false;
+    if(paperDOI && (!published||!a.volume||!a.issn?.length||!a.pubdate||!(a.page?.length||a.eid))) {
+      onStatus?.('Verifying journal DOI with Crossref…');
+      let c;
+      try {
+        const res=await Zotero.HTTP.request('GET','https://api.crossref.org/works/'+encodeURIComponent(paperDOI),
+          {timeout:7500,errorDelayMax:0,successCodes:false});
+        if(res.status===200) c=JSON.parse(res.responseText).message;
+      } catch (_) {}
+      const name=c?.['container-title']?.[0];
+      if(c?.type==='journal-article' && name && c.DOI?.toLowerCase()===paperDOI.toLowerCase() &&
+         (publishedDOIs.length || sameTitle({title:c.title,author:[c.author?.[0]?.family]}))) {
+        const date=x=>x?.['date-parts']?.[0]?.map(n=>String(n).padStart(2,'0')).join('-');
+        const web=date(c['published-online']),print=date(c['published-print']);
+        if(!published) {
+          a.pub=name; a.bibstem=c['short-container-title']||[]; a.issn=c.ISSN;
+          a.volume=c.volume; a.issue=c.issue; a.page=[]; a.eid=null; a.pubdate=null;
+        }
+        a.pubdate ||= print||web||date(c.published);
+        a.volume ||= c.volume; a.issue ||= c.issue;
+        if(!a.issn?.length) a.issn=c.ISSN;
+        if(c.page && (!a.page?.length||c.page.startsWith(a.page[0]+'-'))) a.page=[c.page];
+        a.eid ||= c['article-number'];
+        published=!!(a.pubdate||a.volume||a.issue);
+        online=!!(web&&!print&&!a.volume&&!a.issue);
       }
-      if (adsData.abstract) item.setField("abstractNote", adsData.abstract);
     }
+    if(!record&&!published&&!(item.itemTypeID===Zotero.ItemTypes.getID('journalArticle')&&item.getField('publicationTitle')))
+      throw Error('No verified match');
+    const flags=new Set(a.property||[]);
+    const status=flags.has('RETRACTED')?'Retracted':online?'Online First':published?'Published':
+      flags.has('ACCEPTED')?'Accepted':arxiv||a.doctype==='eprint'||/arxiv/i.test(a.pub||'')?'Preprint':'Unknown';
+    const review=flags.has('REFEREED')?'Yes':flags.has('NOT REFEREED')?'No':'';
+    if(arxiv) a.identifier=['arXiv:'+originalArxiv,...(a.identifier||[])];
+    return {a,status,review,published,paperDOI,arxiv:originalArxiv};
+  },
 
-    const refreshPublication = overwriteCore || (wasPreprint && publishedArticle);
-    this.setFieldIfNeeded(item, "publicationTitle", adsData.pub, refreshPublication);
-    this.setFieldIfNeeded(item, "journalAbbreviation", adsData.bibstem?.[0], refreshPublication);
-    this.setFieldIfNeeded(item, "volume", adsData.volume, refreshPublication);
-    this.setFieldIfNeeded(item, "issue", adsData.issue, refreshPublication);
-    this.setFieldIfNeeded(item, "pages", adsData.page?.[0], refreshPublication);
-
-    if (adsData.pubdate) {
-      let date = adsData.pubdate.replace(/-00$/, "").replace(/-00-00$/, "");
-      this.setFieldIfNeeded(item, "date", date, refreshPublication);
+  async updateOneMetadata(item,apiKey,onStatus=null,batch=null) {
+    const {a,status,review,published,paperDOI,arxiv}=await this.publicationRecord(item,apiKey,onStatus);
+    const pre=item.itemTypeID===Zotero.ItemTypes.getID('preprint');
+    const article=item.itemTypeID===Zotero.ItemTypes.getID('journalArticle');
+    const overwrite=!!this.getPref('overwriteCoreMetadata');
+    const name=published?a.pub:article?(item.getField('publicationTitle')||item.getField('journalAbbreviation')):'';
+    let metrics={};
+    if(name&&!/arxiv|e-prints|preprint/i.test(name)) {
+      const journal=AstroJournals.normalize(name).toLowerCase();
+      if(batch?.has(journal)) {
+        metrics=batch.get(journal);
+      } else {
+        onStatus?.('Refreshing journal metrics…');
+        metrics=await AstroJournals.lookup(name,false,true);
+        batch?.set(journal,metrics);
+      }
     }
-    this.setFieldIfNeeded(item, "ISSN", adsData.issn?.[0], refreshPublication);
-    this.setFieldIfNeeded(item, "DOI", adsData.doi?.[0], refreshPublication);
-    if (adsData.doi?.[0] && (refreshPublication || !item.getField("url"))) {
-      item.setField("url", "https://doi.org/" + adsData.doi[0]);
+    onStatus?.('Applying ADS metadata…');
+    const oldExtra=item.getField('extra')||'';
+    const upgrade=pre&&published&&status!=='Retracted';
+    if(upgrade) item.setType(Zotero.ItemTypes.getID('journalArticle'));
+    if(overwrite && a.bibcode) {
+      if(a.title?.[0]) item.setField('title',a.title[0]);
+      if(a.abstract) item.setField('abstractNote',a.abstract);
+      if(a.author?.length) item.setCreators(a.author.map(name=>{
+        const [lastName,...given]=name.split(',');
+        return {lastName:lastName.trim(),firstName:given.join(',').trim(),creatorType:'author'};
+      }));
     }
-
-    this.updateExtra(item, adsData);
-    await item.saveTx();
-    return adsData;
+    if(published&&(article||upgrade)) {
+      const replace=overwrite||upgrade||/arxiv|e-prints/i.test(item.getField('publicationTitle')||'');
+      const put=(field,value,force=replace)=>this.setFieldIfNeeded(item,field,value,force);
+      put('publicationTitle',a.pub);
+      const canonical=AstroJournals.shortName(a.pub,item.getField('publicationTitle'),a.bibstem?.[0],item.getField('journalAbbreviation'));
+      if(canonical) put('journalAbbreviation',canonical,true);
+      put('volume',a.volume); put('issue',a.issue);
+      put('pages',a.page?.[0]||a.eid);
+      put('date',a.pubdate?.replace(/(-00)+$/,''));
+      put('ISSN',a.issn?.[0]);
+      put('DOI',paperDOI,replace||/^10\.48550\/arxiv\./i.test(item.getField('DOI')));
+      if(paperDOI) put('url','https://doi.org/'+paperDOI);
+    }
+    if(a.bibcode) {
+      if(!a.arxiv_class?.length) {
+        const old=oldExtra.match(/^tex\.primaryClass:\s*(\S+)/mi);
+        if(old) a.arxiv_class=[old[1]];
+      }
+      this.updateExtra(item,a);
+    } else if(upgrade&&arxiv&&!/^tex\.eprint:/mi.test(oldExtra)) {
+      item.setField('extra',(oldExtra+'\ntex.archivePrefix: arXiv\ntex.eprint: '+arxiv).trim());
+    }
+    let abbreviated=false;
+    if(article&&!published&&!/arxiv|e-prints|preprint/i.test(name)) {
+      const current=item.getField('journalAbbreviation');
+      const canonical=AstroJournals.shortName(name,current);
+      if(canonical && canonical!==current) { item.setField('journalAbbreviation',canonical); abbreviated=true; }
+    }
+    if (a.bibcode || published || abbreviated) await item.saveTx();
+    AstroJournals.items.set(AstroJournals.key(item),{status,review,journal:metrics.journal});
+    if(!batch) await AstroJournals.flush();
+    return [status,metrics.note].filter(Boolean).join(' · ');
   },
 
   async updateSelectedMetadata(win) {
@@ -521,6 +647,7 @@ var ZotNasaAds = {
     }
 
     const pw = this.createProgress(win, "NASA ADS: Enrich Metadata");
+    const batch = new Map();
     let success = 0;
     let failed = 0;
 
@@ -530,12 +657,13 @@ var ZotNasaAds = {
       line.setProgress(5);
       const started = Date.now();
       try {
-        await this.updateOneMetadata(item, apiKey, status => {
+        const result = await this.updateOneMetadata(item, apiKey, status => {
           line.setText(this.shortTitle(item) + " — " + status);
           line.setProgress(35);
-        });
+        }, batch);
         success++;
-        line.setText(this.shortTitle(item) + " — enriched (" + ((Date.now() - started) / 1000).toFixed(1) + " s)");
+        if (success % 25 === 0) await AstroJournals.flush();
+        line.setText(this.shortTitle(item) + " — " + result + " (" + ((Date.now() - started) / 1000).toFixed(1) + " s)");
         line.setProgress(100);
       } catch (error) {
         failed++;
@@ -545,6 +673,7 @@ var ZotNasaAds = {
       }
     }
 
+    if (success % 25) await AstroJournals.flush();
     pw.addDescription("Done: " + success + " succeeded" + (failed ? ", " + failed + " failed" : "") + ".");
     this.closeProgressLater(win, pw, failed ? 10000 : 4500);
   },
@@ -760,11 +889,11 @@ var ZotNasaAds = {
     const line = new pw.ItemProgress(null, title + " — starting...");
     line.setProgress(10);
     try {
-      await this.updateOneMetadata(item, apiKey, status => {
+      const result = await this.updateOneMetadata(item, apiKey, status => {
         line.setText(title + " — " + status);
         line.setProgress(/Applying/.test(status) ? 70 : 35);
       });
-      line.setText(title + " — metadata enriched");
+      line.setText(title + " — " + result);
       line.setProgress(100);
       this.closeProgressLater(win, pw, 4500);
       return true;

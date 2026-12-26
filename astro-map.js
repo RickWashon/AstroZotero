@@ -474,6 +474,7 @@ var AstroZoteroMap = {
       state.currentCacheKey = cacheKey;
       if (!force && state.cache.has(cacheKey)) {
         const cached = state.cache.get(cacheKey);
+        this.rememberGraph(state,cacheKey,cached);
         state.graphData = cached;
         state.seedProgress = new Map(Object.entries(cached.seedProgress || {}));
         state.expansionProgress = new Map(Object.entries(cached.expansionProgress || {}));
@@ -579,7 +580,7 @@ var AstroZoteroMap = {
         semanticSource: state.semanticSource
       };
       graph.incompleteFallback = [...state.seedProgress.values()].some(p => p?.source === "openalex" && p?.incomplete);
-      if (!graph.incompleteFallback) state.cache.set(cacheKey, graph);
+      if (!graph.incompleteFallback) this.rememberGraph(state,cacheKey,graph);
       else state.cache.delete(cacheKey);
       state.graphData = graph;
       state.batchSelection.clear();
@@ -595,6 +596,13 @@ var AstroZoteroMap = {
       this.setStatus(state, error?.message || String(error), true);
       this.clearSVG(state);
     }
+  },
+
+  rememberGraph(state,key,graph) {
+    const cache=state.cache;
+    cache.delete(key);
+    cache.set(key,graph);
+    while(cache.size>5) cache.delete(cache.keys().next().value);
   },
 
   graphLimit() {
@@ -736,7 +744,7 @@ var AstroZoteroMap = {
       };
       graph.incompleteFallback = [...state.seedProgress.values()].some(p => p?.source === "openalex" && p?.incomplete);
       state.graphData = graph;
-      if (state.currentCacheKey && !graph.incompleteFallback) state.cache.set(state.currentCacheKey, graph);
+      if (state.currentCacheKey && !graph.incompleteFallback) this.rememberGraph(state,state.currentCacheKey,graph);
       else if (state.currentCacheKey) state.cache.delete(state.currentCacheKey);
       this.updateBatchControls(state);
       this.updateLoadMoreControl(state);
@@ -831,7 +839,7 @@ var AstroZoteroMap = {
       };
       graph.incompleteFallback = [...state.seedProgress.values()].some(p => p?.source === "openalex" && p?.incomplete);
       state.graphData = graph;
-      if (state.currentCacheKey && !graph.incompleteFallback) state.cache.set(state.currentCacheKey, graph);
+      if (state.currentCacheKey && !graph.incompleteFallback) this.rememberGraph(state,state.currentCacheKey,graph);
       else if (state.currentCacheKey) state.cache.delete(state.currentCacheKey);
       this.updateBatchControls(state);
       this.updateLoadMoreControl(state);
@@ -1366,8 +1374,18 @@ var AstroZoteroMap = {
     });
 
     const byDOI = new Map(), byBib = new Map(), byArxiv = new Map(), byTitle = new Map();
+    // Keep only identities needed by the current graph. Preserve library priority.
+    for (const n of nodes) {
+      byBib.set(String(n.bibcode || '').toUpperCase(),null);
+      byDOI.set(String(n.doi || '').toLowerCase(),null);
+      byTitle.set(this.normalizeTitle(n.title),null);
+      for (const ident of n.identifiers || []) {
+        const m=String(ident).match(/^arXiv:(.+)$/i);
+        if(m) byArxiv.set(m[1].replace(/v\d+$/i,'').toLowerCase(),null);
+      }
+    }
     const addIndex = (map, key, item) => {
-      if (!key || map.has(key)) return;
+      if (!key || map.get(key)!==null) return;
       map.set(key, {
         id: Number(item.id),
         libraryID: Number(item.libraryID),
@@ -2720,7 +2738,11 @@ var AstroZoteroMap = {
     item.libraryID = libraryID;
     item.setField("title", node.title || node.bibcode || "Untitled work");
     if (node.year) item.setField("date", String(node.year));
-    if (node.pub) item.setField("publicationTitle", node.pub);
+    if (node.pub) {
+      item.setField("publicationTitle", node.pub);
+      const abbr=AstroJournals.shortName(node.pub);
+      if(abbr) item.setField("journalAbbreviation",abbr);
+    }
     if (node.abstract) item.setField("abstractNote", node.abstract);
     if (node.doi) item.setField("DOI", node.doi);
     if (node.source === "openalex") {

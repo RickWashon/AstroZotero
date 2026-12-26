@@ -12,7 +12,31 @@ AstroZotero extends the original `zot-nasa-ads` workflow for Zotero 7-10 with AD
 
 <p align="center"><em>Explore citation and literature relationships directly inside Zotero, inspect paper metadata, search the temporary map, and add selected papers to your library.</em></p>
 
-## Version 0.3.4
+## Version 0.3.5
+
+[Download AstroZotero 0.3.5 for Zotero 7–10](https://github.com/RickWashon/AstroZotero/releases/download/v0.3.5/AstroZotero-0.3.5.xpi) · [Release notes](https://github.com/RickWashon/AstroZotero/releases/tag/v0.3.5)
+
+### Publication status and journal metrics
+
+Right-click a column header in Zotero's main library to enable **Status**, **Refereed**, **JCR**, **中科院**, **中科院小类**, **Top**, **北大核心**, or **IF**. All eight columns are optional.
+
+| Action | What happens |
+| --- | --- |
+| Select one or more papers → AstroZotero → **Enrich Metadata from NASA ADS** | Rechecks publication and peer-review status for each selected paper. Refreshes all available metrics once per journal in this selection, even if recently cached. |
+| Start Zotero with automatic metrics enabled | Checks My Library for journals without cached metrics. Group libraries are optional. This scan leaves bibliographic fields unchanged. |
+| Select journal articles → AstroZotero → **统一刊名简称** | Standardizes the native Journal Abbr field locally. Examples include ApJ, ApJL, ApJS, MNRAS, A&A, ARA&A and RAA. Nature keeps its full name. |
+| Enable automatic journal abbreviations | Records existing journal articles in My Library on first activation. On subsequent starts, only newly added journal articles are eligible. This option is off by default. |
+
+ADS is the primary publication source. When a journal DOI is available and publication details are incomplete, AstroZotero can check Crossref. A confirmed match can convert a preprint into a journal article while retaining its arXiv identifier. Conflicting identifiers stop the update. A **Preprint** result means the lookup found only a preprint. **Unknown** means evidence was insufficient.
+
+Journal metrics use an optional [easyScholar SecretKey](https://www.easyscholar.cc/console/user/open). Queries send journal names to easyScholar and are rate-limited. Values are shared by papers from the same journal and stored in a local cache outside Zotero Extra. Missing fields remain blank. Years refer to metric editions. When the API omits years, this version uses 2025 for JCR, IF and CAS, and 2023 for PKU.
+
+The abbreviation command uses a local list of known astronomy journal names. Unrecognized names are left alone. Only the abbreviation field changes. The full publication title stays intact.
+
+### Astro Map memory use
+
+Each window retains up to five recently used graphs. Local library matching keeps index entries only for identifiers and titles present in the current graph.
+
 
 ### NASA ADS metadata
 
@@ -108,11 +132,12 @@ For transient ADS network, rate-limit, or server errors, AstroZotero retries ADS
 
 ## Setup
 
-1. Install the `.xpi` from the GitHub Releases page.
+1. Download the `.xpi` from [GitHub Releases](https://github.com/RickWashon/AstroZotero/releases/latest). In Zotero, open Tools → Plugins and choose **Install Plugin From File** from the gear menu.
 2. Restart Zotero if requested.
 3. Open Zotero Settings -> AstroZotero.
 4. Paste a NASA ADS API token and test it.
-5. Optional: configure OpenAlex fallback and PDF preferences.
+5. For journal metrics, enter an easyScholar SecretKey and choose **Test with ApJ**. Use **Check columns** to verify registration. Automatic missing-metric lookup is enabled by default when a key is configured.
+6. Optionally enable automatic journal abbreviations, group-library metric lookup, OpenAlex fallback or PDF downloads.
 
 ## Credits
 
@@ -121,4 +146,3 @@ AstroZotero is based on the original [`samuelyeewl/zot-nasa-ads`](https://github
 ## License
 
 GNU Affero General Public License v3.0. See `COPYING`.
-

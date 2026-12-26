@@ -43,3 +43,12 @@ var ZotNasaAdsPreferences = {
     Zotero.launchURL("https://ui.adsabs.harvard.edu/user/settings/token");
   }
 };
+
+ZotNasaAdsPreferences.checkJournal = async function() {
+  const status=document.getElementById('az-check-status');
+  const key=document.getElementById('az-key').value.trim();
+  status.textContent='Testing…';
+  try {
+    status.textContent=Zotero.AstroZoteroColumnStatus()+' · '+await Zotero.AstroZoteroTestJournal(key);
+  } catch (_) { status.textContent='Restart Zotero and retry.'; }
+};

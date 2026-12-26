@@ -12,3 +12,7 @@ pref("extensions.zotnasaads.openAlexApiKey", "");
 pref("extensions.zotnasaads.downloadPDFOnSingleAdd", true);
 
 pref("extensions.zotnasaads.downloadPDFOnBatchAdd", true);
+pref("extensions.zotnasaads.easyScholarKey", "");
+pref("extensions.zotnasaads.autoShortNames", false);
+pref("extensions.zotnasaads.autoMetrics", true);
+pref("extensions.zotnasaads.autoMetricsGroups", false);

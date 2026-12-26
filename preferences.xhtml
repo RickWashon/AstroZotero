@@ -15,6 +15,28 @@
       <description id="zot-nasa-ads-token-status" style="margin-left: 10px;"/>
     </hbox>
   </groupbox>
+  <groupbox>
+    <label><html:h2>刊名简称</html:h2></label>
+    <checkbox label="启动时仅统一个人库新增期刊文章的刊名简称" preference="extensions.zotnasaads.autoShortNames"/>
+    <description>首次开启时只记录已有条目。下次启动起，在本地将新增文章的刊名简称统一为 ApJ、MNRAS、RAA 等。保留 Nature 和无法识别的刊名，不修改期刊全称。</description>
+    <hbox><button label="查看执行结果" oncommand="document.getElementById('az-short-status').textContent = Zotero.AstroZoteroShortStatus?.() || '尚未初始化';"/></hbox>
+    <description id="az-short-status"/>
+  </groupbox>
+  <groupbox>
+    <label><html:h2>Journal metrics · easyScholar</html:h2></label>
+    <description>On Zotero startup, scan My Library for missing journal metrics. Only journal names are sent to easyScholar. No item edits. Changing the key or enabling this option also starts a scan.</description>
+    <checkbox label="启动 Zotero 时自动补全缺失的期刊指标" preference="extensions.zotnasaads.autoMetrics"/>
+    <checkbox label="同时扫描群组文献库（可选）" preference="extensions.zotnasaads.autoMetricsGroups"/>
+    <html:label for="az-key">easyScholar SecretKey</html:label>
+    <html:input id="az-key" type="password" preference="extensions.zotnasaads.easyScholarKey" style="width:100%; max-width:720px;"/>
+    <hbox>
+      <button label="Check columns" oncommand="document.getElementById('az-check-status').textContent = Zotero.AstroZoteroColumnStatus?.() || 'Columns not initialized';"/>
+      <button label="Test with ApJ" oncommand="ZotNasaAdsPreferences.checkJournal();"/>
+      <button label="Get SecretKey" oncommand="Zotero.launchURL('https://www.easyscholar.cc/console/user/open');"/>
+    </hbox>
+    <description id="az-check-status"/>
+    <description>Right-click the library column header to enable the journal and publication columns. When no year is returned, labels use the dataset editions for this build (JCR/IF 2025, CAS 2025, PKU 2023). Existing metrics are skipped at startup. Manual Enrich Metadata always rechecks publication status and refreshes all journal metrics once per journal per batch.</description>
+  </groupbox>
 
   <groupbox>
     <label><html:h2>Astro Map</html:h2></label>
